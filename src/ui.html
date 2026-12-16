@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>메일 보관</title>
+<style>
+  :root { --text: #1d232b; --muted: #626c79; --line: #dfe3e8; --accent: #1f5fbf; --bg: #fff; --bad: #b3261e; --good: #1d6b3a; --warn: #8a5300; }
+  @media (prefers-color-scheme: dark) { :root { --text: #e8eaed; --muted: #a2abb6; --line: #343a43; --accent: #8ab4f8; --bg: #16191d; --bad: #ffb4ab; --good: #8fd6a4; --warn: #f2c27b; } }
+  body { margin: 0 auto; max-width: 46rem; padding: 1.5rem 1.25rem 4rem; background: var(--bg); color: var(--text); font: 16px/1.6 "Pretendard", "Malgun Gothic", sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
+  h1 { font-size: 1.5rem; margin: 0 0 1rem; }
+  h2 { font-size: 1.15rem; margin: 1.5rem 0 .25rem; }
+  p { margin: .25rem 0 .75rem; }
+  .help, small { color: var(--muted); }
+  nav { display: flex; gap: .25rem; border-bottom: 1px solid var(--line); }
+  nav button { margin: 0; background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: var(--muted); }
+  nav button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 700; }
+  label { display: block; margin: .75rem 0 0; font-weight: 600; }
+  label small { display: block; font-weight: 400; font-size: 1rem; }
+  input:not([type=checkbox]), select { box-sizing: border-box; width: 100%; padding: .45rem .6rem; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+  .row { display: flex; gap: .75rem; flex-wrap: wrap; align-items: end; }
+  .row > label, .row > div { flex: 1 1 10rem; }
+  button { margin-top: 1rem; padding: .5rem 1.1rem; font: inherit; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: var(--bg); cursor: pointer; }
+  button.plain { background: none; color: var(--accent); }
+  button.big { font-size: 1.15rem; padding: .7rem 1.6rem; }
+  button:disabled { opacity: .45; cursor: default; }
+  #status { position: sticky; top: 0; background: var(--bg); padding: .75rem 0; border-bottom: 1px solid var(--line); z-index: 1; }
+  #state { font-weight: 700; }
+  progress { width: 100%; }
+  .bad { color: var(--bad); }
+  .good { color: var(--good); }
+  .warn { color: var(--warn); }
+  .check { font-size: .95rem; }
+  #detail, #last { white-space: pre-line; }
+  .choices button { display: block; width: 100%; text-align: left; background: none; color: inherit; border-color: var(--line); margin-top: .75rem; }
+  .choices button:hover { border-color: var(--accent); }
+  .choices b { display: block; color: var(--accent); }
+  #steps li { color: var(--muted); }
+  #steps li[aria-current="step"] { color: var(--text); font-weight: 700; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: 1rem 0; }
+  dt { color: var(--muted); }
+  dd { margin: 0; }
+  ul.pick { list-style: none; padding: 0; margin: .5rem 0; border-top: 1px solid var(--line); }
+  ul.pick li { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; padding: .4rem 0; border-bottom: 1px solid var(--line); }
+  ul.pick label { margin: 0; flex: 1 1 14rem; font-weight: 400; }
+  ul.pick input:not([type=checkbox]) { width: 12rem; }
+  details summary { cursor: pointer; margin-top: 1rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<h1>메일 보관</h1>
+<nav role="tablist" aria-label="화면">
+  <button type="button" role="tab" data-tab="home" id="home-tab">새 메일</button>
+  <button type="button" role="tab" data-tab="import">받아 둔 메일 가져오기</button>
+  <button type="button" role="tab" data-tab="settings">설정</button>
+</nav>
+
+<div id="status" role="status" aria-live="polite" hidden>
+  <div id="state"></div>
+  <progress id="bar" max="1" value="0" hidden></progress>
+  <div id="detail"></div>
+  <button type="button" id="stop" class="plain" hidden>중지</button>
+</div>
+
+<section id="home" role="tabpanel" hidden>
+  <div id="chooser" hidden>
+    <h2>어떻게 시작할까요?</h2>
+    <div class="choices">
+      <button type="button" data-mode="verify"><b>받아 둔 메일 + 전체 검증 (권장)</b>가져온 뒤, 서버에서 빠진 것만 받습니다.</button>
+      <button type="button" data-mode="quick"><b>빠른 시작</b>가져온 뒤, 최신 메일만 받습니다.</button>
+      <button type="button" data-mode="full"><b>처음부터 받기</b>서버에서 전부 받습니다. 오래 걸립니다.</button>
+    </div>
+  </div>
+
+  <div id="guide" hidden>
+    <h2 id="guide-title"></h2>
+    <ol id="steps"></ol>
+    <p id="guide-text"></p>
+    <button type="button" id="guide-go"></button>
+    <button type="button" id="guide-skip" class="plain" hidden>이미 가져왔습니다</button>
+    <div><button type="button" id="guide-change" class="plain">다른 방식 선택</button></div>
+  </div>
+
+  <form id="sync" hidden>
+    <button class="job big" id="sync-button">새 메일 가져오기</button>
+    <p class="help" id="sync-help"></p>
+    <dl>
+      <dt>마지막 실행</dt><dd id="last"></dd>
+      <dt>계정</dt><dd id="account"></dd>
+      <dt>메일함</dt><dd id="targets"></dd>
+      <dt>보관 폴더</dt><dd id="archive"></dd>
+    </dl>
+    <div id="verify-box">
+      <button type="button" id="verify" class="job plain" title="서버의 모든 메일과 대조해 빠진 메일을 받습니다">전체 검증</button>
+    </div>
+    <details id="tidy">
+      <summary>삭제한 메일</summary>
+      <p id="removed"></p>
+      <div id="removed-actions" hidden>
+        <label id="with-eml"><input type="checkbox" id="eml"> 원본 .eml도 삭제</label>
+        <button type="button" id="clean" class="job plain">목록 정리</button>
+        <button type="button" id="restore" class="job plain">다시 받기</button>
+      </div>
+    </details>
+    <details>
+      <summary>시험 옵션</summary>
+      <label>가져올 통수 <small>비우면 전부</small><input name="limit" inputmode="numeric"></label>
+    </details>
+  </form>
+</section>
+
+<section id="import" role="tabpanel" hidden>
+  <button type="button" class="plain to-guide" data-go="home" hidden>← 시작 안내로 돌아가기</button>
+  <p class="help">원래 파일은 바꾸지 않습니다.</p>
+
+  <h2>1. 가져올 곳</h2>
+  <button type="button" id="find" class="plain">Thunderbird에서 찾기</button>
+  <form id="scan">
+    <div class="row">
+      <label>또는 파일·폴더 경로 <small>mbox 파일 또는 .eml 폴더 (Outlook .pst 미지원)</small><input name="path" placeholder="D:\내보낸메일"></label>
+    </div>
+    <button class="plain">경로에서 찾기</button>
+  </form>
+  <div id="scan-result" role="status"></div>
+
+  <form id="picked" hidden>
+    <h2>2. 메일함 고르기</h2>
+    <p class="help">저장할 이름은 서버의 메일함 이름과 같게 두세요.</p>
+    <label><input type="checkbox" id="all" checked> 모두 선택</label>
+    <ul class="pick" id="sources"></ul>
+    <p id="total"></p>
+    <button class="job">선택한 메일함 가져오기</button>
+    <button type="button" id="trial" class="job plain">메일함마다 5통만 시험</button>
+  </form>
+</section>
+
+<section id="settings-panel" role="tabpanel" hidden>
+  <button type="button" class="plain to-guide" data-go="home" hidden>← 시작 안내로 돌아가기</button>
+  <form id="settings" autocomplete="off">
+    <h2>폴더</h2>
+    <label>보관 폴더 <small>Google Drive로 동기화할 폴더. 예: D:\메일보관</small><input name="ARCHIVE_DIR" required></label>
+    <div class="check" data-for="ARCHIVE_DIR"></div>
+    <label><input type="checkbox" name="SAVE_EML" value="on"> 원본(.eml)도 저장</label>
+    <div id="eml-folder" hidden>
+      <label>원본 폴더 <small>동기화하지 않는 곳. 비우면 데이터 폴더 안</small><input name="EML_DIR"></label>
+      <div class="check" data-for="EML_DIR"></div>
+    </div>
+    <label>이 날짜 이후 메일만 보관 <small>비우면 전부</small><input name="KEEP_SINCE" type="date"></label>
+    <div class="check" data-for="KEEP_SINCE"></div>
+
+    <h2>메일 계정</h2>
+    <div class="row">
+      <div><label>메일 서버(IMAP) <small>메일 서비스의 IMAP 안내에서 확인</small><input name="IMAP_HOST" placeholder="imap.example.com"></label><div class="check" data-for="IMAP_HOST"></div></div>
+      <div><label>계정 <small>보통 메일 주소</small><input name="IMAP_USER"></label></div>
+    </div>
+
+    <label>비밀번호 <small id="password-help">이 PC의 .env에 저장</small><input name="IMAP_PASSWORD" type="password" autocomplete="new-password"></label>
+
+    <details id="advanced">
+      <summary>세부 설정</summary>
+      <div class="row">
+        <div><label>포트<input name="IMAP_PORT" inputmode="numeric" placeholder="993"></label><div class="check" data-for="IMAP_PORT"></div></div>
+        <div><label>암호화<select name="IMAP_SECURITY"><option value="">TLS (기본)</option><option value="starttls">STARTTLS</option></select></label></div>
+        <div><label>큰 메일 보류 기준(MB)<input name="MAX_MESSAGE_MB" inputmode="numeric" placeholder="100"></label><div class="check" data-for="MAX_MESSAGE_MB"></div></div>
+      </div>
+      <label>수집할 메일함 <small>비우면 받은편지함·보낸편지함</small><input name="MAILBOXES"></label>
+      <ul class="pick" id="server-boxes" hidden></ul>
+      <label>데이터 폴더 <small>실행 기록. 비우면 프로그램 폴더의 data</small><input name="DATA_DIR"></label>
+      <div class="check" data-for="DATA_DIR"></div>
+    </details>
+
+    <button>설정 저장</button>
+    <button type="button" id="check" class="plain">저장하고 접속 확인</button>
+    <div id="settings-result" role="status"></div>
+  </form>
+</section>
+
+<script>
+const TOKEN = '__TOKEN__';
+const $ = (selector) => document.querySelector(selector);
+const ERRORS = {
+  imap_auth_failed: '로그인하지 못했습니다. 계정과 비밀번호, IMAP 사용 허용을 확인하세요.',
+  file_enoent: '파일이나 폴더를 찾지 못했습니다. 경로를 확인하세요.',
+  file_enospc: '디스크 공간이 모자랍니다.',
+  file_eacces: '파일이나 폴더에 접근할 수 없습니다.',
+  file_eperm: '파일이나 폴더에 접근할 수 없습니다.',
+  file_ebusy: '다른 프로그램이 파일을 쓰고 있습니다. 그 메일 프로그램을 닫고 다시 해 보세요.',
+  state_unreadable: '수집 상태 파일(state.json)이 손상되었습니다.',
+};
+const explain = (kind) => ERRORS[kind] ?? (kind?.startsWith('imap_') ? '메일 서버에 연결하지 못했습니다. 서버 주소와 네트워크를 확인하세요. (' + kind + ')' : '실패했습니다. (' + kind + ')');
+
+async function api(method, path, body) {
+  let response;
+  try {
+    response = await fetch(path, { method, headers: { 'x-wmail-token': TOKEN }, body: body && JSON.stringify(body) });
+  } catch {
+    throw new Error('프로그램이 꺼져 있습니다. 실행 파일을 다시 열고 이 페이지를 새로 고치세요.');
+  }
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.message ?? explain(data.error));
+  return data;
+}
+
+function show(element, text, kind = '') {
+  element.textContent = text;
+  element.className = kind;
+}
+const values = (form) => Object.fromEntries(new FormData(form));
+const size = (bytes) => (bytes >= 1024 ** 3 ? (bytes / 1024 ** 3).toFixed(1) + 'GB' : Math.max(1, Math.round(bytes / 1024 ** 2)) + 'MB');
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+/* 탭 */
+const panel = { home: '#home', import: '#import', settings: '#settings-panel' };
+function go(tab) {
+  for (const [name, selector] of Object.entries(panel)) $(selector).hidden = name !== tab;
+  document.querySelectorAll('[role=tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+  if (tab === 'home') overview().catch(fail);
+}
+document.querySelectorAll('[data-tab], [data-go]').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab ?? b.dataset.go)));
+function fail(error) {
+  $('#status').hidden = false;
+  show($('#state'), '확인이 필요합니다', 'bad');
+  show($('#detail'), error.message, 'bad');
+}
+
+/* 시작 안내와 새 메일 */
+let setup = { completed: false };
+const counts = (s) => `저장 ${s.collected}통, 이미 있음 ${s.duplicates}, 실패 ${s.failed}` + (s.removed ? `, 삭제해서 제외 ${s.removed}` : '') + (s.excluded ? `, 기간 밖 ${s.excluded}` : '') + (s.held ? `, 보류 ${s.held}` : '') + (s.tooLarge ? `, 너무 큼 ${s.tooLarge}` : '');
+// 메일함이 하나면 합계와 같아 적지 않는다.
+const perBox = (s) =>
+  Object.keys(s?.mailboxes ?? {}).length > 1 && Object.entries(s.mailboxes).map(([name, r]) => `${name}: 확인 ${r.checked.toLocaleString()}통 → 이미 저장 ${r.duplicates.toLocaleString()}, 새로 받음 ${r.collected.toLocaleString()}` + (r.failed ? `, 실패 ${r.failed}` : '')).join('\n');
+const notes = (s) => {
+  const events = s?.events ?? [];
+  return [
+    events.includes('reconnected') && '연결이 끊겨 다시 접속했습니다.',
+    events.includes('sent_mailbox_not_found') && '보낸편지함을 찾지 못했습니다. 설정에서 메일함을 고르세요.',
+    events.some((e) => e.startsWith('recent_only:')) && '최신 메일만 확인했습니다. 이전 메일은 전체 검증으로 확인합니다.',
+  ].filter(Boolean).join('\n');
+};
+
+const MODES = {
+  verify: { title: '받아 둔 메일 + 전체 검증', steps: ['folder', 'import', 'account', 'download'], run: '서버와 대조해 빠진 메일 받기' },
+  quick: { title: '빠른 시작', steps: ['folder', 'import', 'account', 'download'], run: '최신 메일 받기' },
+  full: { title: '처음부터 받기', steps: ['folder', 'account', 'download'], run: '전체 내려받기' },
+};
+const STEPS = {
+  folder: { name: '보관 폴더 정하기', done: (o) => o.configured, button: '설정 열기', tab: 'settings' },
+  import: { name: '받아 둔 메일 가져오기', done: (o) => o.setup.importDone, button: '가져오기 열기', tab: 'import' },
+  account: { name: '메일 계정 연결', done: (o) => o.imapReady && o.setup.accountChecked, text: '설정에서 "저장하고 접속 확인"까지 마치세요.', button: '설정 열기', tab: 'settings' },
+  download: { name: '서버에서 받기', done: (o) => o.setup.completed },
+};
+const HELP = {
+  verify: '저장한 메일은 내려받지 않습니다.',
+  quick: '가져온 메일의 마지막 날짜 7일 전부터 받습니다.',
+  full: '중간에 멈춰도 이어서 받습니다.',
+  done: '',
+};
+
+let guideStep;
+let choosing = false;
+async function overview() {
+  const o = await api('GET', '/api/overview');
+  setup = o.setup;
+  const done = setup.completed;
+  const mode = MODES[setup.mode];
+  $('#home-tab').textContent = done ? '새 메일' : '시작하기';
+  document.querySelectorAll('.to-guide').forEach((b) => (b.hidden = done));
+
+  // 설정을 마친 뒤에도 계정 정보가 없으면 계정 연결부터 다시 안내한다.
+  const daily = done && o.configured && o.imapReady;
+  guideStep = daily ? undefined : (mode?.steps ?? ['folder', 'account']).find((id) => !STEPS[id].done(o)) ?? 'download';
+  $('#chooser').hidden = daily || done || (Boolean(mode) && !choosing);
+  $('#guide').hidden = daily || !$('#chooser').hidden;
+  const ready = daily || (!$('#guide').hidden && guideStep === 'download');
+  $('#sync').hidden = !ready;
+
+  if (!$('#guide').hidden) {
+    const step = STEPS[guideStep];
+    const list = mode?.steps ?? ['folder', 'account', 'download'];
+    $('#guide-title').textContent = mode?.title ?? '설정 마치기';
+    $('#steps').replaceChildren(...list.map((id) => el('li', { textContent: STEPS[id].name + (STEPS[id].done(o) ? ' ✓' : ''), ariaCurrent: id === guideStep ? 'step' : 'false' })));
+    $('#guide-text').textContent = step.text ?? '';
+    $('#guide-text').hidden = !step.text;
+    $('#guide-go').hidden = !step.tab;
+    $('#guide-go').textContent = step.button ?? '';
+    $('#guide-skip').hidden = guideStep !== 'import';
+    $('#guide-change').hidden = done;
+  }
+  if (ready) {
+    $('#sync-button').textContent = daily ? '새 메일 가져오기' : mode.run;
+    $('#sync-help').textContent = HELP[daily ? 'done' : setup.mode];
+    $('#verify-box').hidden = !daily;
+    const last = o.lastSync;
+    $('#last').textContent = last
+      ? [
+          `${new Date(last.finishedAt).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })} — ` + (last.error ? explain(last.error) : counts(last)) + (last.more ? ' (중간에 멈춤)' : ''),
+          perBox(last),
+          notes(last),
+        ].filter(Boolean).join('\n')
+      : '아직 없습니다';
+    $('#account').textContent = `${o.user} (${o.host})`;
+    $('#targets').textContent = o.mailboxes || '받은편지함과 보낸편지함';
+    $('#archive').textContent = o.archiveDir;
+  }
+}
+document.querySelectorAll('[data-mode]').forEach((b) =>
+  b.addEventListener('click', () => api('POST', '/api/setup', { mode: b.dataset.mode }).then(() => ((choosing = false), overview())).catch(fail)));
+$('#guide-change').addEventListener('click', () => ((choosing = true), overview().catch(fail)));
+$('#guide-go').addEventListener('click', () => go(STEPS[guideStep].tab));
+$('#guide-skip').addEventListener('click', () => api('POST', '/api/setup', { importDone: true }).then(overview).catch(fail));
+$('#sync').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const body = values(event.target);
+  if (!setup.completed && setup.mode === 'full' && !body.limit && !confirm('서버의 모든 메일을 받습니다. 시작할까요?')) return;
+  run('/api/sync', body);
+});
+$('#verify').addEventListener('click', () => {
+  if (!confirm('서버의 모든 메일과 대조합니다. 몇 분 이상 걸립니다. 시작할까요?')) return;
+  run('/api/sync', { ...values($('#sync')), full: true });
+});
+
+/* 삭제한 메일 */
+async function showRemoved() {
+  const { count, hasEml } = await api('GET', '/api/removed');
+  $('#removed').textContent = count ? `보관 폴더에서 지운 메일 ${count.toLocaleString()}통. 다시 받지 않습니다.` : '지운 메일이 없습니다.';
+  $('#removed-actions').hidden = !count;
+  $('#with-eml').hidden = !hasEml;
+}
+$('#tidy').addEventListener('toggle', () => $('#tidy').open && showRemoved().catch(fail));
+$('#clean').addEventListener('click', async () => {
+  const eml = $('#eml').checked;
+  if (eml && !confirm('지운 메일의 원본 .eml을 영구 삭제합니다. 되돌릴 수 없습니다. 계속할까요?')) return;
+  try {
+    const { emails } = await api('POST', '/api/tidy', { eml });
+    await showRemoved();
+    $('#removed').textContent += eml ? ` 목록을 정리하고 원본 ${emails}개를 삭제했습니다.` : ' 목록을 정리했습니다.';
+  } catch (error) {
+    fail(error);
+  }
+});
+$('#restore').addEventListener('click', async () => {
+  if (!confirm('지운 메일을 다시 받습니다. 서버의 모든 메일을 확인합니다. 계속할까요?')) return;
+  try {
+    await api('POST', '/api/restore');
+    await run('/api/sync', { full: true });
+    await showRemoved();
+  } catch (error) {
+    fail(error);
+  }
+});
+
+/* 설정 */
+const settingsForm = $('#settings');
+function showChecks(checks) {
+  document.querySelectorAll('.check').forEach((box) => {
+    const mine = checks.filter((c) => c.field === box.dataset.for);
+    box.replaceChildren(...mine.map((c) => el('div', { className: c.level === 'ok' ? 'good' : c.level === 'warn' ? 'warn' : 'bad', textContent: (c.level === 'ok' ? '✓ ' : c.level === 'warn' ? '확인: ' : '오류: ') + c.message })));
+    if (mine.some((c) => c.level !== 'ok') && box.closest('#advanced')) $('#advanced').open = true;
+  });
+}
+let sequence = 0;
+async function validate() {
+  const mine = ++sequence;
+  const { checks } = await api('POST', '/api/validate', values(settingsForm));
+  if (mine === sequence) showChecks(checks);
+}
+settingsForm.addEventListener('change', (event) => {
+  if (!event.target.name) return;
+  show($('#settings-result'), '아직 저장하지 않았습니다.', 'warn');
+  validate().catch(fail);
+});
+
+const showEmlFolder = () => ($('#eml-folder').hidden = !settingsForm.elements.SAVE_EML.checked);
+settingsForm.elements.SAVE_EML.addEventListener('change', showEmlFolder);
+
+async function loadSettings() {
+  const { settings, hasPassword } = await api('GET', '/api/settings');
+  for (const [key, value] of Object.entries(settings)) if (settingsForm.elements[key]) settingsForm.elements[key].value = value;
+  settingsForm.elements.SAVE_EML.value = 'on';
+  settingsForm.elements.SAVE_EML.checked = settings.SAVE_EML === 'on';
+  showEmlFolder();
+  if (hasPassword) $('#password-help').textContent = '저장되어 있습니다. 바꿀 때만 입력하세요.';
+  if (settings.ARCHIVE_DIR) await validate();
+  return settings;
+}
+async function save() {
+  try {
+    const { checks } = await api('POST', '/api/settings', values(settingsForm));
+    settingsForm.elements.IMAP_PASSWORD.value = '';
+    await loadSettings();
+    showChecks(checks);
+    await overview();
+  } catch (error) {
+    await validate().catch(() => {});
+    throw error;
+  }
+}
+settingsForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  try {
+    await save();
+    show($('#settings-result'), '저장했습니다.', 'good');
+  } catch (error) {
+    show($('#settings-result'), '저장하지 않았습니다. ' + error.message, 'bad');
+  }
+});
+
+function serverBoxes(mailboxes) {
+  const field = settingsForm.elements.MAILBOXES;
+  const standard = (m) => m.path.toUpperCase() === 'INBOX' || m.specialUse === '\\Sent';
+  const chosen = field.value.split(',').map((s) => s.trim()).filter(Boolean);
+  const list = $('#server-boxes');
+  list.replaceChildren(...mailboxes.map((m) => el('li', {}, el('label', {}, el('input', { type: 'checkbox', value: m.path, checked: chosen.length ? chosen.includes(m.path) : standard(m) }), ' ' + m.path + (m.specialUse === '\\Sent' ? ' (보낸편지함)' : '')))));
+  list.hidden = false;
+  list.onchange = () => {
+    const picked = [...list.querySelectorAll('input:checked')].map((i) => i.value);
+    const isStandard = picked.join() === mailboxes.filter(standard).map((m) => m.path).join();
+    field.value = isStandard ? '' : picked.join(', ');
+    show($('#settings-result'), '아직 저장하지 않았습니다.', 'warn');
+  };
+}
+$('#check').addEventListener('click', async () => {
+  const result = $('#settings-result');
+  try {
+    show(result, '접속하는 중…');
+    await save();
+    const { mailboxes, missing } = await api('POST', '/api/check');
+    serverBoxes(mailboxes);
+    await overview();
+    $('#advanced').open = true;
+    const sent = mailboxes.some((m) => m.specialUse === '\\Sent');
+    if (missing.length) show(result, '로그인했지만 서버에 없는 메일함이 있습니다: ' + missing.join(', ') + '. 세부 설정에서 다시 고르고 저장하세요.', 'bad');
+    else if (!sent && !settingsForm.elements.MAILBOXES.value) show(result, '로그인 성공. 보낸편지함을 자동으로 알 수 없습니다. 세부 설정에서 고르고 저장하세요.', 'warn');
+    else show(result, `로그인 성공. 메일함 ${mailboxes.length}개를 확인했습니다.`, 'good');
+  } catch (error) {
+    show(result, error.message, 'bad');
+  }
+});
+
+/* 받아 둔 메일 */
+let sources = [];
+let busy = false;
+function selected() {
+  return [...document.querySelectorAll('#sources li')]
+    .filter((li) => li.querySelector('[type=checkbox]').checked)
+    .map((li) => ({ ...sources[li.dataset.index], mailbox: li.querySelector('.name').value.trim() }));
+}
+function total() {
+  const items = selected();
+  $('#total').textContent = `${items.length}개 선택, 원본 ${size(items.reduce((n, s) => n + s.bytes, 0))}`;
+  $('#all').checked = items.length === sources.length;
+  $('#all').indeterminate = items.length > 0 && items.length < sources.length;
+  document.querySelectorAll('#picked button').forEach((b) => (b.disabled = busy || !items.length));
+}
+function listSources(found) {
+  sources = found;
+  $('#picked').hidden = !found.length;
+  $('#sources').replaceChildren(...found.map((s, i) => {
+    const li = el('li', {},
+      el('label', {}, el('input', { type: 'checkbox', checked: true }), ` ${s.account ? s.account + ' / ' : ''}${s.mailbox} `, el('small', { textContent: `${s.kind === 'eml' ? '.eml' : 'mbox'}, ${size(s.bytes)}`, title: s.path })),
+      el('input', { className: 'name', value: s.mailbox, ariaLabel: s.mailbox + ' 저장할 이름' }));
+    li.dataset.index = i;
+    return li;
+  }));
+  total();
+}
+$('#sources').addEventListener('change', total);
+$('#all').addEventListener('change', (event) => {
+  document.querySelectorAll('#sources [type=checkbox]').forEach((c) => (c.checked = event.target.checked));
+  total();
+});
+async function search(request, nothing) {
+  const result = $('#scan-result');
+  try {
+    show(result, '찾는 중…');
+    const { sources: found } = await request();
+    listSources(found);
+    show(result, found.length ? `메일함 ${found.length}개를 찾았습니다.` : nothing, found.length ? 'good' : 'bad');
+  } catch (error) {
+    listSources([]);
+    show(result, error.message, 'bad');
+  }
+}
+$('#find').addEventListener('click', () => search(() => api('GET', '/api/thunderbird'), 'Thunderbird 메일함을 찾지 못했습니다. 아래에 파일이나 폴더 경로를 입력하세요.'));
+$('#scan').addEventListener('submit', (event) => {
+  event.preventDefault();
+  search(() => api('POST', '/api/scan', values(event.target)), '가져올 수 있는 메일(mbox, .eml)이 없습니다.');
+});
+function importSelected(limit) {
+  const items = selected();
+  if (items.some((i) => !i.mailbox)) return fail(new Error('저장할 이름이 빈 메일함이 있습니다.'));
+  if (!limit && !confirm(`메일함 ${items.length}개를 모두 가져옵니다. 시작할까요?`)) return;
+  run('/api/import', { items, limit });
+}
+$('#picked').addEventListener('submit', (event) => {
+  event.preventDefault();
+  importSelected();
+});
+$('#trial').addEventListener('click', () => importSelected(5));
+
+/* 진행 상태 */
+async function run(path, body) {
+  try {
+    await api('POST', path, body);
+    await poll();
+    scrollTo({ top: 0 });
+  } catch (error) {
+    fail(error);
+  }
+}
+$('#stop').addEventListener('click', () => api('POST', '/api/stop').then(() => show($('#state'), '지금 메일까지 저장하고 멈춥니다…')).catch(fail));
+
+let timer;
+function render(job) {
+  const running = Boolean(job?.running);
+  busy = running;
+  document.querySelectorAll('button.job').forEach((b) => (b.disabled = running));
+  if (!running) total();
+  $('#stop').hidden = !running;
+  $('#bar').hidden = !running || !job.total;
+  $('#status').hidden = !job;
+  if (!job) return;
+  $('#bar').value = job.total ? job.done / job.total : 0;
+  const s = job.summary;
+  const text = s ? counts(s) : '';
+  const where = job.count > 1 ? `${job.index}/${job.count} ${job.stage}` : job.stage;
+  if (running) {
+    show($('#state'), (job.copying ? '메일함 파일을 복제하는 중' : job.kind === 'import' ? '가져오는 중' : '새 메일을 가져오는 중') + (where ? ` (${where})` : '…'));
+    const progress = job.kind === 'sync' && job.total ? `${job.done.toLocaleString()}/${job.total.toLocaleString()}통 확인. ` : '';
+    show($('#detail'), progress + text);
+  } else if (job.error) {
+    show($('#state'), '중단했습니다', 'bad');
+    show($('#detail'), [explain(job.error), job.count > 1 && `멈춘 곳: ${where}.`, text].filter(Boolean).join(' '), 'bad');
+  } else {
+    show($('#state'), s?.more ? '여기까지 저장했습니다. 남은 메일이 있습니다' : '끝났습니다', s?.failed ? 'warn' : 'good');
+    const nothing = s && !s.collected && !s.failed && !s.duplicates && !s.tooLarge && !s.removed && !s.excluded;
+    show($('#detail'), nothing ? '새로 가져올 메일이 없습니다.' : text);
+  }
+}
+
+async function poll() {
+  clearTimeout(timer);
+  const wasBusy = busy;
+  try {
+    const { job } = await api('GET', '/api/status');
+    render(job);
+    if (job?.running) timer = setTimeout(poll, 1000);
+    else if (wasBusy) await overview();
+  } catch (error) {
+    fail(error);
+  }
+}
+
+(async () => {
+  try {
+    await loadSettings();
+    go('home');
+    await poll();
+  } catch (error) {
+    fail(error);
+  }
+})();
+</script>
+</body>
+</html>

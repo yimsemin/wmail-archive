@@ -1,0 +1,29 @@
+{
+  "name": "wmail-archive",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "iconv-lite": "0.7.3",
+    "imapflow": "2.15.0",
+    "kordoc": "4.25.92",
+    "postal-mime": "4.2.1",
+    "turndown": "7.2.5"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/turndown": "^5.0.6",
+    "jszip": "^3.10.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "scripts": {
+    "start": "node src/server.ts",
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm test"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
