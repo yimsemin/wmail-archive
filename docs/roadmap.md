@@ -16,17 +16,6 @@ IMAP 메일을 PC의 지정 폴더에 AI가 읽고 검색하기 쉬운 `.md`와 
   - 이미 받아 둔 메일은 다시 내려받지 않습니다.
 - **하지 않을 것:** [AGENTS.md](../AGENTS.md)의 프로젝트 기준을 따릅니다.
 
-## 구성
-
-| 역할 | 사용하는 것 |
-| --- | --- |
-| 메일 가져오기 | [imapflow](https://github.com/postalsys/imapflow) |
-| 메일 해석 | [postal-mime](https://github.com/postalsys/postal-mime) |
-| HTML 본문을 Markdown으로 | [turndown](https://github.com/mixmark-io/turndown) |
-| 첨부파일 글 추출 | [kordoc](https://github.com/chrisryugj/kordoc) |
-| 사용 화면 | 이 PC에서만 접속하는 로컬 웹 화면(Node 내장 HTTP 서버) |
-| Drive 업로드 | Google Drive 데스크톱 앱(이 프로그램 밖) |
-
 ## 저장 구조
 
 ```
