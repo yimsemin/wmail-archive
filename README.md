@@ -37,3 +37,17 @@ npm start
 ## 개발
 
 `npm ci` 뒤 `npm run check`로 검사합니다. 시험에는 합성 메일만 씁니다.
+
+## 라이선스
+
+[MIT](LICENSE)
+
+외부 라이브러리는 저장소에 포함하지 않고 `npm ci`로 설치하며 각자의 라이선스를 따릅니다. 간접 의존성에는 LGPL-3.0(libvips)이 있습니다.
+
+| 라이브러리 | 용도 | 라이선스 |
+| --- | --- | --- |
+| [imapflow](https://github.com/postalsys/imapflow) | IMAP 수집 | MIT |
+| [postal-mime](https://github.com/postalsys/postal-mime) | 메일 해석 | MIT-0 |
+| [turndown](https://github.com/mixmark-io/turndown) | HTML 본문 변환 | MIT |
+| [kordoc](https://github.com/chrisryugj/kordoc) | 첨부 글 추출 | MIT |
+| [iconv-lite](https://github.com/pillarjs/iconv-lite) | 한글 문자셋 | MIT |
