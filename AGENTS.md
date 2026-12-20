@@ -3,16 +3,14 @@
 ## 프로젝트
 
 - **의도**: IMAP 메일을 PC의 지정 폴더에 본문 `.md`와 첨부파일로 보관해 AI 에이전트가 업무 맥락을 참고하게 한다. Drive 동기화는 Google Drive 데스크톱 앱이 맡는다.
-- **사용자**: 본인 한 명. 특정 메일 서비스 전용이 아니다.
-- **성공 기준**: AI가 읽고 검색하기 쉬운 저장, 누락·중복 없는 증분 수집, 받아 둔 메일의 재사용, 사용자가 화면에서 직접 실행, 적은 유지보수. 검증된 라이브러리를 활용한다.
-- **하지 않을 것**: 메일 발송·관리, 메일 열람 화면, 자동 실행, MCP 서버, AI 모델 연동, 자체 검색, 본문 요약, Drive API·클라우드 배포, 다중 사용자, 별도 DB.
+- **목표·성공 기준·하지 않을 것**: [docs/roadmap.md](docs/roadmap.md)를 따른다. 사용자는 본인 한 명이며 특정 메일 서비스 전용이 아니다.
 - **지킬 것**: 원본 메일을 바꾸지 않는다(`EXAMINE`, `BODY.PEEK`). 로그·상태에 본문·인증정보를 남기지 않는다. 원본 `.eml`과 상태 파일은 보관 폴더 밖에 둔다. 시험에는 합성 메일만 쓴다. 실제 업무 메일의 대량 수집, 유료 서비스 도입은 승인을 받는다. Thunderbird의 파일은 읽기만 하고 복제본으로 작업한다.
 
 화면 흐름, 수집·보관 정책, 문구를 바꾸기 전에 [docs/workflow.md](docs/workflow.md)를 읽는다. 사용자와 확정한 방향이므로, 어긋나는 변경이 필요하면 구현하기 전에 사용자에게 확인하고, 확정되면 그 문서를 같은 변경에서 고친다.
 
 ## 실행과 검증
 
-`npm ci` 뒤 `npm run check`(타입 검사, 모형 IMAP 서버 시험). 평소에는 로컬에서 검증하고, 의존성·런타임을 바꾼 뒤에는 `gh workflow run check.yml`(Windows, Node 24)로 확인한다. 실행은 `메일보관.cmd` 또는 `npm start`. 코드는 `src/`: `server`·`app`(로컬 화면, `ui.html`), `sync`(수집 규칙), `setup`(시작 단계), `imap`, `sources`·`import`·`mbox`(받아 둔 메일), `check`(설정 확인), `store`(식별·폴더·`.md` 쓰기), `convert`·`extract-worker`(변환과 첨부 추출), `korean`(문자셋), `config`·`settings`, `ledger`(저장 기록), `lock`. 계획은 [docs/roadmap.md](docs/roadmap.md), 판단 근거와 미확인 항목은 [docs/decisions.md](docs/decisions.md), 운영은 [docs/operations.md](docs/operations.md)에 있다.
+`npm ci` 뒤 `npm run check`(타입 검사, 모형 IMAP 서버 시험). 평소에는 로컬에서 검증하고, 의존성·런타임을 바꾼 뒤에는 `gh workflow run check.yml`(Windows, Node 24)로 확인한다. 실행은 `메일보관.cmd` 또는 `npm start`. 코드는 `src/`: `server`·`app`(로컬 화면, `ui.html`), `cli`·`agent`(화면 없는 명령줄, [규격](docs/agent-interface.md)), `sync`(수집 규칙), `setup`(시작 단계), `job`(진행 상태·텍스트 기록), `imap`, `sources`·`import`·`mbox`(받아 둔 메일), `check`(설정 확인), `store`(식별·폴더·`.md` 쓰기), `convert`·`extract-worker`(변환과 첨부 추출), `korean`(문자셋), `config`·`settings`, `ledger`(저장 기록), `lock`. 계획은 [docs/roadmap.md](docs/roadmap.md), 판단 근거와 미확인 항목은 [docs/decisions.md](docs/decisions.md), 운영은 [docs/operations.md](docs/operations.md)에 있다.
 
 로컬 서버는 그 창에서만 돌고 `127.0.0.1`만 받는다. 포트는 47831부터, 같은 프로젝트의 서버는 하나만 켠다. 화면 확인에는 합성 메일과 별도 설정 파일을 쓴다.
 
