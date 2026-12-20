@@ -7,7 +7,7 @@
   "dependencies": {
     "iconv-lite": "0.7.3",
     "imapflow": "2.15.0",
-    "kordoc": "4.25.92",
+    "kordoc": "4.25.98",
     "postal-mime": "4.2.1",
     "turndown": "7.2.5"
   },
@@ -15,7 +15,7 @@
     "@types/node": "^26.6.12",
     "@types/turndown": "^5.0.6",
     "jszip": "^3.10.2",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   },
   "scripts": {
