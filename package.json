@@ -20,6 +20,7 @@
   },
   "scripts": {
     "start": "node src/server.ts",
+    "cli": "node src/cli.ts",
     "typecheck": "tsc",
     "test": "vitest run",
     "check": "npm run typecheck && npm test"

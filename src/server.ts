@@ -47,5 +47,16 @@ if (found) {
     process.exitCode = 1;
   }
   process.on('exit', () => console.log('서버를 껐습니다.'));
-  process.on('SIGINT', () => process.exit(0));
+  // Ctrl+C, 창 닫기, 종료 요청: 실행 중인 작업을 중지시켜 잠금과 진행 기록을 정리한 뒤 끈다(최대 10초).
+  let closing = false;
+  const shutdown = () => {
+    if (closing) return;
+    closing = true;
+    void Promise.race([server.stopJob(), new Promise((done) => setTimeout(done, 10_000))]).finally(() => {
+      server.close();
+      server.closeAllConnections();
+      process.exit(0);
+    });
+  };
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'] as const) process.on(signal, shutdown);
 }

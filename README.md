@@ -6,6 +6,7 @@ IMAP 메일을 PC의 폴더에 `.md`와 첨부파일로 보관해 AI 에이전�
 - Thunderbird·mbox·`.eml`로 받아 둔 메일을 가져오면 서버에서 다시 내려받지 않습니다.
 - 메일 서버는 읽기만 하며, 직접 실행할 때만 가져옵니다.
 - 보관 폴더를 Google Drive 데스크톱 앱으로 동기화해 쓸 수 있습니다.
+- 화면 없이 명령줄로 상태를 보고 새 메일을 받을 수 있습니다([명령줄 규격](docs/agent-interface.md)).
 
 ## 시작하기
 
@@ -32,6 +33,7 @@ npm start
 - [설치와 설정](docs/setup.md)
 - [저장 구조와 오류 복구](docs/operations.md)
 - [사용 흐름과 방향](docs/workflow.md)
+- [명령줄 규격](docs/agent-interface.md)
 - [로드맵](docs/roadmap.md)
 
 ## 개발

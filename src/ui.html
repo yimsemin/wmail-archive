@@ -178,16 +178,8 @@
 <script>
 const TOKEN = '__TOKEN__';
 const $ = (selector) => document.querySelector(selector);
-const ERRORS = {
-  imap_auth_failed: '로그인하지 못했습니다. 계정과 비밀번호, IMAP 사용 허용을 확인하세요.',
-  file_enoent: '파일이나 폴더를 찾지 못했습니다. 경로를 확인하세요.',
-  file_enospc: '디스크 공간이 모자랍니다.',
-  file_eacces: '파일이나 폴더에 접근할 수 없습니다.',
-  file_eperm: '파일이나 폴더에 접근할 수 없습니다.',
-  file_ebusy: '다른 프로그램이 파일을 쓰고 있습니다. 그 메일 프로그램을 닫고 다시 해 보세요.',
-  state_unreadable: '수집 상태 파일(state.json)이 손상되었습니다.',
-};
-const explain = (kind) => ERRORS[kind] ?? (kind?.startsWith('imap_') ? '메일 서버에 연결하지 못했습니다. 서버 주소와 네트워크를 확인하세요. (' + kind + ')' : '실패했습니다. (' + kind + ')');
+const ERRORS = __ERRORS__;
+const explain = (kind) => ERRORS[kind] ?? (kind?.startsWith('imap_') ? '__IMAP_FALLBACK__ (' + kind + ')' : '실패했습니다. (' + kind + ')');
 
 async function api(method, path, body) {
   let response;
