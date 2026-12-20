@@ -1,7 +1,7 @@
 /** 처음 설정이 어느 단계까지 왔는지 데이터 폴더의 setup.json에 기록한다. 흐름은 docs/workflow.md를 따른다. */
-import { readdir, readFile } from 'node:fs/promises';
+import { appendFile, mkdir, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { writeAtomic } from './store.ts';
+import { localTime, writeAtomic } from './store.ts';
 
 export const SETUP_MODES = ['full', 'verify', 'quick'] as const;
 export type SetupMode = (typeof SETUP_MODES)[number];
@@ -13,6 +13,13 @@ export interface Setup {
   importDone: boolean;
   accountChecked: boolean;
   completed: boolean;
+}
+
+/** 실행 기록 한 줄을 그 달의 파일 끝에 덧붙인다. */
+export async function writeLog(dataDir: string, entry: object): Promise<void> {
+  const month = localTime(new Date()).day.slice(0, 7);
+  await mkdir(join(dataDir, 'logs'), { recursive: true });
+  await appendFile(join(dataDir, 'logs', `${month}.jsonl`), `${JSON.stringify(entry)}\n`);
 }
 
 /** 실행 기록을 최근 것부터 돌려준다. */

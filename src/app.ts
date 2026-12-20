@@ -1,7 +1,7 @@
 /** 로컬 화면의 HTTP API. 127.0.0.1에서만 받고, 한 번에 작업 하나를 실행한다. */
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { appendFile, copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { join, resolve } from 'node:path';
 import { checkSettings, normalize, unquote } from './check.ts';
@@ -9,11 +9,12 @@ import { ConfigError, readConfig, readPaths, sinceOf } from './config.ts';
 import { connectImap, ImapError } from './imap.ts';
 import { findThunderbirdMailboxes, importAll, type ImportItem } from './import.ts';
 import { allStored, ledgerPath, openLedger } from './ledger.ts';
+import { startJob } from './job.ts';
+import { ERRORS, IMAP_FALLBACK } from './messages.ts';
 import { acquireLock } from './lock.ts';
-import { loadSetup, readLog, saveSetup, SETUP_MODES, type Setup, type SetupMode } from './setup.ts';
+import { loadSetup, readLog, saveSetup, SETUP_MODES, writeLog, type Setup, type SetupMode } from './setup.ts';
 import { KEYS, readSettings, writeSettings, type Settings } from './settings.ts';
 import { scanPath } from './sources.ts';
-import { localTime } from './store.ts';
 import { errorKind, sync } from './sync.ts';
 
 export const APP_ID = 'wmail-archive';
@@ -33,10 +34,16 @@ interface Job {
   error?: string;
 }
 
-export function createApp(root: string, envFile = join(root, '.env')): Server {
+export type AppServer = Server & {
+  /** 실행 중인 작업을 중지시키고 끝나기(잠금·진행 기록 정리)를 기다린다. 종료 전에 부른다. */
+  stopJob: () => Promise<void>;
+};
+
+export function createApp(root: string, envFile = join(root, '.env')): AppServer {
   const token = randomBytes(24).toString('hex');
   let job: Job | undefined;
   let abort: AbortController | undefined;
+  let jobDone: Promise<void> = Promise.resolve();
 
   const load = async () => readSettings(envFile);
   const paths = (settings: Settings) => ({
@@ -89,12 +96,6 @@ export function createApp(root: string, envFile = join(root, '.env')): Server {
     return normalize(next);
   };
 
-  async function writeLog(dataDir: string, entry: object): Promise<void> {
-    const month = localTime(new Date()).day.slice(0, 7);
-    await mkdir(join(dataDir, 'logs'), { recursive: true });
-    await appendFile(join(dataDir, 'logs', `${month}.jsonl`), `${JSON.stringify(entry)}\n`);
-  }
-
   /** 폴더를 정하기 전에도 고른 시작 방식은 기억한다. */
   const dataDirOf = (settings: Settings) => resolve(root, settings.DATA_DIR || 'data');
 
@@ -111,7 +112,7 @@ export function createApp(root: string, envFile = join(root, '.env')): Server {
     }
     if (!release) throw new ConfigError('다른 창에서 실행 중인 작업이 있습니다.');
 
-    void (async () => {
+    jobDone = (async () => {
       try {
         const { summary, entries } = await run(current, abort!.signal);
         current.summary = summary;
@@ -242,15 +243,26 @@ export function createApp(root: string, envFile = join(root, '.env')): Server {
       const recent = !setup.completed && setup.mode === 'quick';
       const full = body['full'] === true;
       await start('sync', config.dataDir, async (current, signal) => {
-        const summary = await sync({
-          config,
-          limit,
-          recent,
-          full,
-          signal,
-          openSource: () => connectImap(config.imap),
-          onProgress: (p) => Object.assign(current, { stage: p.mailbox, done: p.done, total: p.total, summary: p.summary }),
-        });
+        const tracker = await startJob(config.dataDir);
+        let summary;
+        try {
+          summary = await sync({
+            config,
+            limit,
+            recent,
+            full,
+            signal,
+            openSource: () => connectImap(config.imap),
+            onProgress: (p) => {
+              tracker.onProgress(p);
+              Object.assign(current, { stage: p.mailbox, done: p.done, total: p.total, summary: p.summary });
+            },
+          });
+        } catch (err) {
+          await tracker.finish({ error: errorKind(err) });
+          throw err;
+        }
+        await tracker.finish({ summary, aborted: signal.aborted });
         if (summary.ok && !summary.more) await saveSetup(config.dataDir, { completed: true });
         return { summary, entries: [summary] };
       });
@@ -305,7 +317,7 @@ export function createApp(root: string, envFile = join(root, '.env')): Server {
     response.end(type === 'application/json' ? JSON.stringify(body) : (body as string));
   };
 
-  return createServer(async (request, response) => {
+  const server = createServer(async (request, response) => {
     try {
       // 다른 사이트가 이 PC의 주소를 가로채 부르는 것(DNS rebinding)을 막는다.
       if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(request.headers.host ?? '')) return send(response, 403, { error: 'forbidden' });
@@ -313,7 +325,7 @@ export function createApp(root: string, envFile = join(root, '.env')): Server {
       if (request.method === 'GET' && path === '/api/ping') return send(response, 200, { app: APP_ID, root });
       if (request.method === 'GET' && path === '/') {
         const html = await readFile(new URL('./ui.html', import.meta.url), 'utf8');
-        return send(response, 200, html.replace('__TOKEN__', token), 'text/html');
+        return send(response, 200, html.replace('__TOKEN__', token).replace('__ERRORS__', JSON.stringify(ERRORS)).replace('__IMAP_FALLBACK__', IMAP_FALLBACK), 'text/html');
       }
       const route = routes[`${request.method} ${path}`];
       if (!route) return send(response, 404, { error: 'not_found' });
@@ -324,5 +336,11 @@ export function createApp(root: string, envFile = join(root, '.env')): Server {
       if (err instanceof ConfigError) return send(response, 400, { error: 'config', message: err.message });
       send(response, 500, { error: err instanceof ImapError ? err.kind : errorKind(err) });
     }
+  });
+  return Object.assign(server, {
+    stopJob: async () => {
+      abort?.abort();
+      await jobDone;
+    },
   });
 }
