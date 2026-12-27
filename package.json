@@ -6,9 +6,9 @@
   "type": "module",
   "dependencies": {
     "iconv-lite": "0.7.3",
-    "imapflow": "2.15.0",
-    "kordoc": "4.25.98",
-    "postal-mime": "4.2.1",
+    "imapflow": "2.15.2",
+    "kordoc": "4.26.12",
+    "postal-mime": "4.3.0",
     "turndown": "7.2.5"
   },
   "devDependencies": {
